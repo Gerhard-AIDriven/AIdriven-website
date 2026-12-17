@@ -235,6 +235,27 @@ header .logo img { height: 120px; }
 .project-link { margin-top: auto; font-weight: 600; font-size: 0.92rem; }
 .project-link--none { margin-top: auto; color: var(--muted); font-size: 0.85rem; }
 
+/* Founder quote inside a project card */
+.project-quote {
+    border-left: 2px solid rgba(247, 147, 30, 0.35);
+    padding-left: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+.project-quote p {
+    font-size: 0.8rem;
+    font-style: italic;
+    color: var(--muted);
+    line-height: 1.6;
+}
+.project-quote cite {
+    font-style: normal;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    color: #d0d0d0;
+}
+
 .pill {
     display: inline-block;
     padding: 0.25rem 0.75rem;
