@@ -1,2 +1,3 @@
 # Git ignores
 .aider.tags.cache.v4
+.aider*
