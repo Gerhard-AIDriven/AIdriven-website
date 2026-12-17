@@ -149,6 +149,13 @@ footer {
 .footer-location { margin-top: 1rem; color: var(--muted); font-size: 0.9rem; }
 
 /* ---------------- 3. ZONE 2: HOMEPAGE BENTO FRAMES ---------------- */
+
+/* Homepage header logo — doubled from the 60px brand default */
+header .logo img { height: 120px; }
+@media (max-width: 640px) {
+    header .logo img { height: 64px; }
+}
+
 .bento {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
