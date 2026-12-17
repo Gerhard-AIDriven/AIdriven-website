@@ -148,7 +148,7 @@ footer {
 .section-divider { width: 60px; height: 2px; background: linear-gradient(90deg, var(--purple), var(--orange)); margin: 1.5rem auto; }
 .footer-location { margin-top: 1rem; color: var(--muted); font-size: 0.9rem; }
 
-/* ---------------- 3. ZONE 2: HOMEPAGE BENTO FRAMES ---------------- */
+/* ---------------- 2. ZONE 2: HOMEPAGE BENTO FRAMES ---------------- */
 
 /* Homepage header logo — doubled from the 60px brand default */
 header .logo img { height: 120px; }
