@@ -2,3 +2,5 @@
 .aider.tags.cache.v4
 .aider*
 tools/auth.json
+tools/node_modules/
+tools/frames/
