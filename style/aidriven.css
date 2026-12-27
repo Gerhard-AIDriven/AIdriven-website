@@ -326,7 +326,7 @@ header .logo img { height: 120px; }
 
 /* Hero background image; #111111 is the fallback colour if the image fails to load. */
 #strategy {
-    background: url('../assets/hero-background.png') center / cover no-repeat #111111;
+    background: url('../assets/Hero-background.png') center / cover no-repeat #111111;
 }
 
 /* Hero: keep text above the contours, entrance animation via `translate`
