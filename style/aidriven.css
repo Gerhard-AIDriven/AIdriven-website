@@ -324,6 +324,19 @@ header .logo img { height: 120px; }
     80%  { transform: translate(calc(-50% + 6vw), calc(-50% - 5vh)) scale(0.85); }
 }
 
+/* Hero background image, darkened so text stays legible.
+   First layer (gradient) paints on top of the image. */
+#strategy {
+    background:
+        linear-gradient(
+            180deg,
+            rgba(0, 0, 0, 0.70) 0%,
+            rgba(0, 0, 0, 0.45) 55%,
+            rgba(0, 0, 0, 0.25) 100%
+        ),
+        url('../assets/hero-background.png') center / cover no-repeat #111111;
+}
+
 /* Hero: keep text above the contours, entrance animation via `translate`
    (independent of `transform` so the hover lift still works) */
 #strategy .frame-kicker, #strategy h1, #strategy .lead { position: relative; z-index: 1; }
