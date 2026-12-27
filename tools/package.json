@@ -1,0 +1,14 @@
+{
+  "name": "aidriven-tooling",
+  "private": true,
+  "type": "module",
+  "description": "Build tooling for the aidriven.biz brochure site (hero capture + video).",
+  "scripts": {
+    "hero": "node hero-capture.mjs",
+    "hero-pan": "node hero-capture.mjs --no-still --headingSteps=240 --headingDelta=1.5",
+    "video": "bash make-hero-video.sh"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}
