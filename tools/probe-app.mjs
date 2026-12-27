@@ -1,9 +1,21 @@
 import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const url = process.argv[2] || 'https://diligence.aidriven.biz/frontend/terrain_3d.html';
 
+// Reuse the saved login session (tools/auth.json) when present, so rid-gated
+// pages are probed as the logged-in user instead of the logged-out redirect.
+const authFile = path.join(path.dirname(fileURLToPath(import.meta.url)), 'auth.json');
+const authState = fs.existsSync(authFile) ? authFile : undefined;
+if (authState) console.log('[session] using tools/auth.json');
+
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({
+  viewport: { width: 1280, height: 720 },
+  ...(authState ? { storageState: authState } : {}),
+});
 page.on('pageerror', (err) => console.log('[pageerror]', String(err).slice(0, 200)));
 page.on('console', (msg) => {
   if (msg.type() === 'error') console.log('[console.error]', msg.text().slice(0, 200));

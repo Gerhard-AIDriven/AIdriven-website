@@ -39,6 +39,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({
@@ -139,10 +140,20 @@ if (!stills && !frames) {
   process.exit(2);
 }
 
+// Saved login session (tools/auth.json, written by tools/login-save.mjs) is
+// used automatically when present so rid-gated reports render; ignored otherwise.
+const authFile = path.join(path.dirname(fileURLToPath(import.meta.url)), 'auth.json');
+const authState = await fs
+  .access(authFile)
+  .then(() => authFile)
+  .catch(() => undefined);
+
 const browser = await chromium.launch();
 try {
+  if (authState) console.log('[hero] using saved session from tools/auth.json');
   const page = await browser.newPage({
     viewport: { width: int('stillW'), height: int('stillH') },
+    ...(authState ? { storageState: authState } : {}),
   });
 
   const hints =
