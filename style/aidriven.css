@@ -329,6 +329,18 @@ header .logo img { height: 120px; }
     background: url('../assets/hero-background.png') center / cover no-repeat #111111;
 }
 
+/* Hero background video: fills the frame; sits under the contour SVG (DOM
+   order) and under the text (z-index 1). Poster = the hero still, so first
+   paint is instant and a failed video load degrades to the still. */
+.hero-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+}
+
 /* Hero: keep text above the contours, entrance animation via `translate`
    (independent of `transform` so the hover lift still works) */
 #strategy .frame-kicker, #strategy h1, #strategy .lead {
@@ -395,4 +407,5 @@ header .logo img { height: 120px; }
     .frame--full { animation: none; }
     .js .reveal { opacity: 1; translate: none; transition: none; }
     .hero-visual .contour { animation: none; stroke-dasharray: none; }
+    .hero-video { display: none; }
 }
