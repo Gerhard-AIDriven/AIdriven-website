@@ -12,6 +12,11 @@
  *                                         video (tools/make-hero-video.sh
  *                                         stitches them with ffmpeg)
  *
+ * Default target: frontend/terrain_3d.html — the page that owns
+ * window.viewer / the Cesium globe. The marketing index.html (or any page
+ * without WebGL) must never be the capture target: rotating and
+ * screenshotting it just yields identical frames of a static page.
+ *
  * Engine-agnostic by design:
  *   - CesiumJS (window.viewer.camera): driven directly per heading.
  *   - Other engines: positioned only via ?lat&lon&height&pitch query params
@@ -38,7 +43,7 @@ import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({
   options: {
-    'url':          { type: 'string',  default: 'https://diligence.aidriven.biz/frontend/index.html' },
+    'url':          { type: 'string',  default: 'https://diligence.aidriven.biz/frontend/terrain_3d.html' },
     'lat':          { type: 'string',  default: '' },
     'lon':          { type: 'string',  default: '' },
     'height':       { type: 'string',  default: '1500' },
