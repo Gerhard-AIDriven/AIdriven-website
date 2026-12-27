@@ -60,6 +60,7 @@ const { values } = parseArgs({
     'frameDir':     { type: 'string',  default: 'tools/frames' },
     'no-still':     { type: 'boolean', default: false },
     'no-frames':    { type: 'boolean', default: false },
+    'hide':         { type: 'string',  default: '' },
   },
 });
 
@@ -150,6 +151,12 @@ try {
       : {};
   console.log(`[hero] loading ${appUrl(hints)}`);
   await page.goto(appUrl(hints), { waitUntil: 'domcontentloaded', timeout: 60000 });
+
+  // Hide app UI (e.g. --hide=".menu-panel,.brand-bar") so captures are pure terrain imagery.
+  if (values.hide) {
+    await page.addStyleTag({ content: `${values.hide} { display: none !important; }` });
+  }
+
   await page.waitForTimeout(int('settleMs'));
 
   // ---- 1. Hero still (ultrawide, single render) ----------------------------

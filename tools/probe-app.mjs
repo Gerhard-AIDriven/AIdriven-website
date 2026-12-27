@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 
-const url = process.argv[2] || 'https://diligence.aidriven.biz/frontend/index.html';
+const url = process.argv[2] || 'https://diligence.aidriven.biz/frontend/terrain_3d.html';
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -23,6 +23,21 @@ const info = await page.evaluate(() => {
     cssW: c.clientWidth,
     cssH: c.clientHeight,
   }));
+  const overlays = Array.from(document.body.querySelectorAll('*'))
+    .filter((el) => {
+      const cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' && cs.position !== 'absolute') return false;
+      const r = el.getBoundingClientRect();
+      return r.width >= 20 && r.height >= 10 && r.top < 140 && r.left < 320 && r.width < 600;
+    })
+    .slice(0, 20)
+    .map((el) => ({
+      tag: el.tagName.toLowerCase(),
+      id: el.id || null,
+      cls: typeof el.className === 'string' ? el.className.slice(0, 80) : null,
+      w: el.offsetWidth,
+      h: el.offsetHeight,
+    }));
   return {
     url: location.href,
     title: document.title,
@@ -34,6 +49,7 @@ const info = await page.evaluate(() => {
     requestRenderMode: !!(win.viewer && win.viewer.scene && win.viewer.scene.requestRenderMode),
     interestingGlobals: interesting.slice(0, 40),
     canvases,
+    overlays,
     iframes: document.querySelectorAll('iframe').length,
   };
 });
