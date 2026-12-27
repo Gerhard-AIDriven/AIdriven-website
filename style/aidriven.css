@@ -38,6 +38,7 @@ body::before {
     background: radial-gradient(circle, rgba(139,47,201,0.12) 0%, transparent 65%);
     top: 30%; left: 50%;
     transform: translate(-50%, -50%);
+    animation: blob-a 80s ease-in-out infinite;
     pointer-events: none;
     z-index: 0;
 }
@@ -48,6 +49,7 @@ body::after {
     background: radial-gradient(circle, rgba(247,147,30,0.08) 0%, transparent 65%);
     top: 60%; left: 50%;
     transform: translate(-50%, -50%);
+    animation: blob-b 100s ease-in-out infinite;
     pointer-events: none;
     z-index: 0;
 }
@@ -176,10 +178,18 @@ header .logo img { height: 120px; }
     transition: border-color 0.3s, transform 0.3s;
 }
 .frame:hover { border-color: var(--orange); transform: translateY(-4px); }
-.frame--full { grid-column: 1 / -1; }
+.frame--full {
+    grid-column: 1 / -1;
+    position: relative;
+    overflow: hidden;
+    animation: rise-in 0.8s ease-out backwards;
+}
 .frame--wide { grid-column: span 2; }
 
 .frame-kicker {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.2em;
@@ -271,21 +281,6 @@ header .logo img { height: 120px; }
     gap: 1.75rem;
     margin-top: 1.25rem;
 }
-.report-links {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-}
-.report-links a { font-weight: 600; font-size: 0.95rem; }
-.report-links .report-desc {
-    display: block;
-    font-weight: 400;
-    font-size: 0.82rem;
-    color: var(--muted);
-}
 
 @media (max-width: 640px) {
     .report-examples { flex-direction: column; align-items: flex-start; }
@@ -311,4 +306,84 @@ header .logo img { height: 120px; }
 @media (max-width: 640px) {
     .bento { grid-template-columns: 1fr; padding: 0 1rem; }
     .frame { padding: 1.75rem; }
+}
+
+/* ---------------- 3. MOTION, LADDER & HERO VISUAL ---------------- */
+
+.kicker-icon { width: 1.2em; height: 1.2em; flex-shrink: 0; opacity: 0.9; }
+
+/* Living background blobs */
+@keyframes blob-a {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    33%  { transform: translate(calc(-50% + 9vw), calc(-50% - 6vh)) scale(1.15); }
+    66%  { transform: translate(calc(-50% - 7vw), calc(-50% + 5vh)) scale(0.9); }
+}
+@keyframes blob-b {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    40%  { transform: translate(calc(-50% - 10vw), calc(-50% + 8vh)) scale(1.2); }
+    80%  { transform: translate(calc(-50% + 6vw), calc(-50% - 5vh)) scale(0.85); }
+}
+
+/* Hero: keep text above the contours, entrance animation via `translate`
+   (independent of `transform` so the hover lift still works) */
+#strategy .frame-kicker, #strategy h1, #strategy .lead { position: relative; z-index: 1; }
+.hero-visual {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    width: 100%;
+    height: 62%;
+    pointer-events: none;
+}
+.hero-visual .contour {
+    stroke-dasharray: 10 14;
+    animation: contour-flow 40s linear infinite;
+}
+@keyframes contour-flow { to { stroke-dashoffset: -480; } }
+@keyframes rise-in { from { opacity: 0; translate: 0 16px; } }
+
+/* Report progression ladder */
+.ladder { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ladder-step { position: relative; display: flex; gap: 0.9rem; padding-bottom: 1.4rem; }
+.ladder-step:last-child { padding-bottom: 0; }
+.ladder-step::before {
+    content: '';
+    position: absolute;
+    left: 13px;
+    top: 30px;
+    bottom: 4px;
+    width: 2px;
+    background: linear-gradient(180deg, var(--orange), var(--purple));
+    opacity: 0.35;
+}
+.ladder-step:last-child::before { content: none; }
+.ladder-badge {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700; font-size: 0.9rem;
+    flex-shrink: 0;
+    position: relative; z-index: 1;
+}
+.ladder-badge--1 { background: rgba(247,147,30,0.12); border: 1px solid rgba(247,147,30,0.45); color: var(--orange); }
+.ladder-badge--2 { background: rgba(247,147,30,0.2); border: 1px solid rgba(247,147,30,0.6); color: var(--orange-light); }
+.ladder-badge--3 { background: linear-gradient(135deg, var(--orange), var(--purple)); color: #ffffff; }
+.ladder-body { display: flex; flex-direction: column; gap: 0.2rem; }
+.ladder-body > a { font-weight: 600; font-size: 0.95rem; }
+.ladder-body a.ladder-extra { font-weight: 400; font-size: 0.8rem; margin-top: 0.35rem; }
+.report-desc { display: block; font-weight: 400; font-size: 0.82rem; color: var(--muted); }
+
+/* Scroll reveal — only activates when assets/reveal.js adds the js class */
+.js .reveal {
+    opacity: 0;
+    translate: 0 24px;
+    transition: opacity 0.6s ease-out, translate 0.6s ease-out;
+}
+.js .reveal.is-visible { opacity: 1; translate: 0 0; }
+
+@media (prefers-reduced-motion: reduce) {
+    body::before, body::after { animation: none; }
+    .frame--full { animation: none; }
+    .js .reveal { opacity: 1; translate: none; transition: none; }
+    .hero-visual .contour { animation: none; stroke-dasharray: none; }
 }
