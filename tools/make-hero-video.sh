@@ -17,7 +17,7 @@ ffmpeg -y \
   -framerate "$FRAMERATE" -start_number 0 \
   -i tools/frames/hero-frame-%04d.png \
   -c:v libx264 -profile:v high -pix_fmt yuv420p \
-  -crf 28 -preset slow \
+  -crf 30 -preset slow \
   -vf "scale=1280:-2:flags=lanczos" \
   -movflags +faststart -an \
   assets/hero-background.mp4
@@ -26,5 +26,5 @@ ffmpeg -y \
 # full-360 capture):
 # ffmpeg -y -start_number 0 -framerate 24 -i tools/frames/hero-frame-%04d.png \
 #   -filter_complex "[0:v]split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1:a=0" \
-#   -c:v libx264 -pix_fmt yuv420p -crf 28 -movflags +faststart -an \
+#   -c:v libx264 -pix_fmt yuv420p -crf 30 -movflags +faststart -an \
 #   assets/hero-background.mp4
