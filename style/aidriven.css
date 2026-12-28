@@ -331,7 +331,8 @@ header .logo img { height: 120px; }
 
 /* Hero background video: fills the frame; sits under the contour SVG (DOM
    order) and under the text (z-index 1). Poster = the hero still, so first
-   paint is instant and a failed video load degrades to the still. */
+   paint is instant and a failed video load degrades to the still. The filter
+   dims the moving imagery so the overlaid kicker/heading/lead stay readable. */
 .hero-video {
     position: absolute;
     inset: 0;
@@ -339,6 +340,12 @@ header .logo img { height: 120px; }
     height: 100%;
     object-fit: cover;
     pointer-events: none;
+    filter: brightness(0.6) saturate(0.9);
+}
+
+/* Small screens: drop the video (mobile-data friendly); the poster still shows. */
+@media (max-width: 640px) {
+    .hero-video { display: none; }
 }
 
 /* Hero: keep text above the contours, entrance animation via `translate`
