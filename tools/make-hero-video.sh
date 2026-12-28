@@ -18,7 +18,7 @@ ffmpeg -y \
   -i tools/frames/hero-frame-%04d.png \
   -c:v libx264 -profile:v high -pix_fmt yuv420p \
   -crf 28 -preset slow \
-  -vf "scale=1280:720:flags=lanczos" \
+  -vf "scale=1280:-2:flags=lanczos" \
   -movflags +faststart -an \
   assets/hero-background.mp4
 

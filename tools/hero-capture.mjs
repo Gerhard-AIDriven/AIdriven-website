@@ -350,6 +350,12 @@ try {
     );
   }
 
+  // Screenshot the map canvas element only: excludes the app's top navbar
+  // (it displays the signed-in user's name — a privacy leak as well as
+  // clutter). Overlays INSIDE the canvas (controls, scale, attribution,
+  // info card) are stripped separately via --hide selectors.
+  const mapCanvas = await page.waitForSelector('canvas', { timeout: 15000 });
+
   // ---- 1. Hero still (ultrawide, single render) ----------------------------
   if (stills) {
     if (ml) {
@@ -362,7 +368,7 @@ try {
       console.log(`[hero] still: ${await waitForTiles(page)}`);
     }
     await page.waitForTimeout(1500); // let imagery polish settle
-    await page.screenshot({ path: values.stillOut });
+    await mapCanvas.screenshot({ path: values.stillOut });
     console.log(`[hero] wrote ${values.stillOut}`);
   }
 
@@ -384,7 +390,7 @@ try {
       }
       await page.waitForTimeout(750); // let imagery polish settle
       const file = path.join(values.frameDir, `hero-frame-${String(i).padStart(4, '0')}.png`);
-      await page.screenshot({ path: file });
+      await mapCanvas.screenshot({ path: file });
       if (i % 10 === 0 || i === steps - 1) console.log(`[hero] frame ${i}: ${why}`);
     }
     console.log(`[hero] wrote ${steps} frames to ${values.frameDir}`);
