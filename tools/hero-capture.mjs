@@ -158,6 +158,10 @@ async function findMapView(page) {
       } catch (e) { /* unbound identifier - keep scanning */ }
     };
     scan(() => window.__heromap);
+    if (!hit) {
+      const made = window.__heromaps;
+      scan(() => (made && made.length ? made[made.length - 1] : null));
+    }
     scan(() => window.map);
     if (hit) { window.__heromap = hit; return state(hit); }
     for (const k of Object.keys(window)) {
@@ -193,44 +197,6 @@ async function findMapView(page) {
       } catch (e) { /* not a global binding - next candidate */ }
     }
     return null;
-  });
-}
-
-/**
- * Fallback when the instance is trapped in a closure: patch the MapLibre
- * constructor, re-run the app's own initMap(), and capture the fresh
- * instance (its canvas joins the container after the original, painting on
- * top, so it is what gets screenshot).
- */
-async function reinitMap(page) {
-  return page.evaluate(async () => {
-    const lib = window.maplibregl;
-    if (!lib || typeof window.initMap !== 'function') {
-      return { ok: false, reason: 'maplibregl or initMap() not exposed' };
-    }
-    const made = [];
-    try {
-      class Patched extends lib.Map {
-        constructor(...args) {
-          super(...args);
-          made.push(this);
-        }
-      }
-      lib.Map = Patched;
-    } catch (e) {
-      return { ok: false, reason: 'cannot patch maplibregl.Map (sealed module export)' };
-    }
-    try {
-      window.initMap();
-    } catch (e) {
-      return { ok: false, reason: 'initMap() threw: ' + String(e).slice(0, 120) };
-    }
-    for (let i = 0; i < 150 && !made.length; i++) {
-      await new Promise((r) => setTimeout(r, 100)); // initMap() may be async
-    }
-    if (!made.length) return { ok: false, reason: 'initMap() created no Map instance' };
-    window.__heromap = made[made.length - 1];
-    return { ok: true };
   });
 }
 
@@ -301,6 +267,55 @@ try {
     cam.lat !== null
       ? { lat: cam.lat, lon: cam.lon, height: cam.height, pitch: cam.pitch }
       : {};
+
+  // Intercept the MapLibre constructor BEFORE any page script runs. The UMD
+  // bundle assigns window.maplibregl; our setter wraps its Map class at the
+  // exact moment that happens, so the app's own genuine initMap() run is
+  // what constructs the captured instances (no re-run — re-running
+  // initMap() crashes on one-shot state).
+  await page.addInitScript(() => {
+    let lib;
+    let patched = false;
+    Object.defineProperty(window, 'maplibregl', {
+      configurable: true,
+      get() { return lib; },
+      set(v) {
+        lib = v;
+        if (!v || patched || typeof v !== 'object') return;
+        patched = true;
+        // Two UMD shapes: some bundlers assign the finished namespace with
+        // Map already on it, but the classic `factory(global.maplibregl = {})`
+        // attaches Map to that SAME object only after the window assignment.
+        // Intercept the Map property itself so either shape wraps exactly one
+        // subclass, race-free.
+        let real = typeof v.Map === 'function' ? v.Map : undefined;
+        let wrapped;
+        const wrap = (M) => {
+          if (wrapped) return wrapped;
+          class HeroWrapped extends M {
+            constructor(...args) {
+              super(...args);
+              (window.__heromaps = window.__heromaps || []).push(this);
+            }
+          }
+          HeroWrapped.__heroPatched = true;
+          return (wrapped = HeroWrapped);
+        };
+        if (real) wrap(real);
+        try {
+          Object.defineProperty(v, 'Map', {
+            configurable: true,
+            get() { return wrapped || real; },
+            set(M) {
+              real = M;
+              if (typeof M === 'function' && !M.__heroPatched) wrap(M);
+            },
+          });
+        } catch (e) { /* Map not redefinable — window scan remains the net */ }
+      },
+    });
+  });
+
   console.log(`[hero] loading ${appUrl(hints)}`);
   await page.goto(appUrl(hints), { waitUntil: 'domcontentloaded', timeout: 60000 });
 
@@ -321,15 +336,6 @@ try {
 
   // ---- Camera discovery: MapLibre GL first, Cesium as fallback -------------
   let ml = await findMapView(page);
-  if (!ml) {
-    const r = await reinitMap(page);
-    if (r.ok) {
-      ml = await findMapView(page);
-      if (ml) console.log('[hero] reinit fallback succeeded (captured a fresh map instance)');
-    } else {
-      console.log(`[hero] reinit fallback failed: ${r.reason}`);
-    }
-  }
   let cesium = false;
   if (!ml) {
     cesium = await page.evaluate(() => !!(window.viewer && window.Cesium));
