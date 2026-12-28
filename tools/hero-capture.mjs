@@ -62,6 +62,8 @@ const { values } = parseArgs({
     'no-still':     { type: 'boolean', default: false },
     'no-frames':    { type: 'boolean', default: false },
     'hide':         { type: 'string',  default: '' },
+    'mlPitch':      { type: 'string',  default: '' },
+    'mlZoom':       { type: 'string',  default: '' },
   },
 });
 
@@ -125,6 +127,114 @@ async function waitForTiles(page, timeoutMs = 45000) {
     .catch(() => 'settle-timeout');
 }
 
+/**
+ * Locate the MapLibre instance. The terrain viewer is a MapLibre GL map, not
+ * Cesium (window.maplibregl / initMap / closeViewer globals, one canvas).
+ * The app never exposes the map on window, so scan global bindings and
+ * window properties for a MapLibre-style camera API, then stash it.
+ */
+async function findMapView(page) {
+  return page.evaluate(() => {
+    const isMap = (v) =>
+      !!v && typeof v === 'object' &&
+      typeof v.getBearing === 'function' &&
+      typeof v.jumpTo === 'function';
+    let hit = null;
+    const scan = (get) => {
+      if (hit) return;
+      try {
+        const v = get();
+        if (isMap(v)) hit = v;
+      } catch (e) {
+        /* unbound identifier or non-inspectable value - keep scanning */
+      }
+    };
+    scan(() => window.__heromap);
+    scan(() => window.map);
+    scan(() => map); // top-level `const map` in a classic script is globally reachable
+    if (!hit) for (const k of Object.keys(window)) scan(() => window[k]);
+    if (!hit) return null;
+    window.__heromap = hit;
+    return {
+      center: hit.getCenter(),
+      zoom: hit.getZoom(),
+      bearing: hit.getBearing(),
+      pitch: hit.getPitch(),
+      maxPitch: typeof hit.getMaxPitch === 'function' ? hit.getMaxPitch() : 60,
+    };
+  });
+}
+
+/**
+ * Fallback when the instance is trapped in a closure: patch the MapLibre
+ * constructor, re-run the app's own initMap(), and capture the fresh
+ * instance (its canvas joins the container after the original, painting on
+ * top, so it is what gets screenshot).
+ */
+async function reinitMap(page) {
+  return page.evaluate(async () => {
+    const lib = window.maplibregl;
+    if (!lib || typeof window.initMap !== 'function') {
+      return { ok: false, reason: 'maplibregl or initMap() not exposed' };
+    }
+    const made = [];
+    try {
+      class Patched extends lib.Map {
+        constructor(...args) {
+          super(...args);
+          made.push(this);
+        }
+      }
+      lib.Map = Patched;
+    } catch (e) {
+      return { ok: false, reason: 'cannot patch maplibregl.Map (sealed module export)' };
+    }
+    try {
+      window.initMap();
+    } catch (e) {
+      return { ok: false, reason: 'initMap() threw: ' + String(e).slice(0, 120) };
+    }
+    for (let i = 0; i < 150 && !made.length; i++) {
+      await new Promise((r) => setTimeout(r, 100)); // initMap() may be async
+    }
+    if (!made.length) return { ok: false, reason: 'initMap() created no Map instance' };
+    window.__heromap = made[made.length - 1];
+    return { ok: true };
+  });
+}
+
+/**
+ * Orbit + tile wait in one evaluate: the idle listener is registered BEFORE
+ * jumpTo so a stale idle from the previous frame cannot be caught. With the
+ * center unchanged, stepping the bearing swings the camera eye around it -
+ * a true orbit, and a 360 sweep loops seamlessly.
+ */
+async function mlOrbitAndSettle(page, { bearing, pitch, zoom, timeoutMs }) {
+  return page.evaluate(({ bearing, pitch, zoom, timeoutMs }) => {
+    return new Promise((resolve) => {
+      const map = window.__heromap;
+      if (!map) return resolve('no-map');
+      let settled = false;
+      const finish = (why) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(poll);
+        clearTimeout(timer);
+        resolve(why);
+      };
+      const poll = setInterval(() => {
+        if (typeof map.loaded === 'function' && map.loaded()) finish('loaded');
+      }, 100);
+      const timer = setTimeout(() => finish('idle-timeout'), timeoutMs);
+      map.once('idle', () => finish('idle'));
+      const go = { bearing };
+      if (pitch !== null) go.pitch = pitch;
+      if (zoom !== null) go.zoom = zoom;
+      map.jumpTo(go);
+    });
+  }, { bearing, pitch, zoom, timeoutMs });
+}
+
 const stills = !values['no-still'];
 const frames = !values['no-frames'];
 const cam = {
@@ -178,10 +288,42 @@ try {
     process.exit(3);
   }
 
+  // ---- Camera discovery: MapLibre GL first, Cesium as fallback -------------
+  let ml = await findMapView(page);
+  if (!ml) {
+    const r = await reinitMap(page);
+    if (r.ok) {
+      ml = await findMapView(page);
+      if (ml) console.log('[hero] reinit fallback succeeded (captured a fresh map instance)');
+    } else {
+      console.log(`[hero] reinit fallback failed: ${r.reason}`);
+    }
+  }
+  let cesium = false;
+  if (!ml) {
+    cesium = await page.evaluate(() => !!(window.viewer && window.Cesium));
+    if (!cesium) {
+      console.error('[hero] no MapLibre or Cesium camera found. Last resort: expose the map in the diligence frontend (add `window.map = map;` inside initMap) and rerun.');
+      process.exit(4);
+    }
+    console.log('[hero] Cesium viewer detected');
+  } else {
+    console.log(
+      `[hero] MapLibre map: center ${ml.center.lng.toFixed(5)},${ml.center.lat.toFixed(5)} zoom ${ml.zoom.toFixed(2)} bearing ${ml.bearing.toFixed(1)} pitch ${ml.pitch.toFixed(1)} (max ${ml.maxPitch})`
+    );
+  }
+
   // ---- 1. Hero still (ultrawide, single render) ----------------------------
   if (stills) {
-    await setCamera(page, cam);
-    console.log(`[hero] still: ${await waitForTiles(page)}`);
+    if (ml) {
+      const pitch = values.mlPitch === '' ? ml.pitch : Number(values.mlPitch);
+      const zoom = values.mlZoom === '' ? ml.zoom : Number(values.mlZoom);
+      const why = await mlOrbitAndSettle(page, { bearing: Number(values.heading), pitch, zoom, timeoutMs: 45000 });
+      console.log(`[hero] still: ${why}`);
+    } else {
+      await setCamera(page, cam);
+      console.log(`[hero] still: ${await waitForTiles(page)}`);
+    }
     await page.waitForTimeout(1500); // let imagery polish settle
     await page.screenshot({ path: values.stillOut });
     console.log(`[hero] wrote ${values.stillOut}`);
@@ -193,13 +335,20 @@ try {
     await fs.mkdir(values.frameDir, { recursive: true });
     const steps = int('headingSteps');
     for (let i = 0; i < steps; i++) {
-      const heading = Number(cam.heading) + i * int('headingDelta');
-      await setCamera(page, { ...cam, heading });
-      const why = await waitForTiles(page, 30000);
+      const bearing = Number(values.heading) + i * Number(values.headingDelta);
+      let why;
+      if (ml) {
+        const pitch = values.mlPitch === '' ? ml.pitch : Number(values.mlPitch);
+        const zoom = values.mlZoom === '' ? ml.zoom : Number(values.mlZoom);
+        why = await mlOrbitAndSettle(page, { bearing, pitch, zoom, timeoutMs: 30000 });
+      } else {
+        await setCamera(page, { ...cam, heading: bearing });
+        why = await waitForTiles(page, 30000);
+      }
       await page.waitForTimeout(750); // let imagery polish settle
       const file = path.join(values.frameDir, `hero-frame-${String(i).padStart(4, '0')}.png`);
       await page.screenshot({ path: file });
-      if (i % 10 === 0) console.log(`[hero] frame ${i}: ${why}`);
+      if (i % 10 === 0 || i === steps - 1) console.log(`[hero] frame ${i}: ${why}`);
     }
     console.log(`[hero] wrote ${steps} frames to ${values.frameDir}`);
   }
