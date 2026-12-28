@@ -117,7 +117,7 @@ async function waitForTiles(page, timeoutMs = 45000) {
     .waitForFunction(
       () => {
         const globe = window.viewer?.scene?.globe;
-        return globe ? globe.tilesLoaded === true : true;
+        return globe ? globe.tilesLoaded === true : false;
       },
       { timeout: timeoutMs }
     )
@@ -169,6 +169,14 @@ try {
   }
 
   await page.waitForTimeout(int('settleMs'));
+
+  // The app redirects unauthenticated visitors to customer_management.html.
+  // Bail BEFORE any capture: a silent login-page screenshot already overwrote
+  // the live hero poster once.
+  if (page.url().includes('customer_management') || (await page.title()).includes('User Management')) {
+    console.error('[hero] bounced to the login page - tools/auth.json missing or stale. Run: node tools/login-save.mjs "<terrain-url-with-rid>"');
+    process.exit(3);
+  }
 
   // ---- 1. Hero still (ultrawide, single render) ----------------------------
   if (stills) {
