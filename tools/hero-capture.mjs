@@ -128,40 +128,71 @@ async function waitForTiles(page, timeoutMs = 45000) {
 }
 
 /**
- * Locate the MapLibre instance. The terrain viewer is a MapLibre GL map, not
- * Cesium (window.maplibregl / initMap / closeViewer globals, one canvas).
- * The app never exposes the map on window, so scan global bindings and
- * window properties for a MapLibre-style camera API, then stash it.
+ * Locate the MapLibre instance. The app never exposes it on window, so:
+ * (1) stash + known names, (2) all window properties, (3) parse the app's
+ * own scripts for the variable assigned from `new maplibregl.Map(...)` and
+ * reference it via indirect eval — which reaches classic-script top-level
+ * const/let that are not window properties. True module scopes stay
+ * invisible; if this returns null the fix is one line in the product:
+ * `window.__heromap = map;` inside initMap().
  */
 async function findMapView(page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
     const isMap = (v) =>
       !!v && typeof v === 'object' &&
       typeof v.getBearing === 'function' &&
       typeof v.jumpTo === 'function';
+    const state = (m) => ({
+      center: m.getCenter(),
+      zoom: m.getZoom(),
+      bearing: m.getBearing(),
+      pitch: m.getPitch(),
+      maxPitch: typeof m.getMaxPitch === 'function' ? m.getMaxPitch() : 60,
+    });
     let hit = null;
     const scan = (get) => {
       if (hit) return;
       try {
         const v = get();
         if (isMap(v)) hit = v;
-      } catch (e) {
-        /* unbound identifier or non-inspectable value - keep scanning */
-      }
+      } catch (e) { /* unbound identifier - keep scanning */ }
     };
     scan(() => window.__heromap);
     scan(() => window.map);
-    scan(() => map); // top-level `const map` in a classic script is globally reachable
-    if (!hit) for (const k of Object.keys(window)) scan(() => window[k]);
-    if (!hit) return null;
-    window.__heromap = hit;
-    return {
-      center: hit.getCenter(),
-      zoom: hit.getZoom(),
-      bearing: hit.getBearing(),
-      pitch: hit.getPitch(),
-      maxPitch: typeof hit.getMaxPitch === 'function' ? hit.getMaxPitch() : 60,
-    };
+    if (hit) { window.__heromap = hit; return state(hit); }
+    for (const k of Object.keys(window)) {
+      if (hit) break;
+      scan(() => window[k]);
+    }
+    if (hit) { window.__heromap = hit; return state(hit); }
+
+    // 3. Read the app's own code and find the variable that receives the
+    // MapLibre instance, then reference it by name in global scope.
+    const names = new Set(['map', 'mlMap', 'terrainMap', 'theMap']);
+    for (const s of document.scripts) {
+      let text = s.textContent || '';
+      if (s.src) {
+        try {
+          const u = new URL(s.src, location.href);
+          if (u.origin !== location.origin) continue; // skip CDN libraries
+          const res = await fetch(u.href);
+          if (!res.ok) continue;
+          text = await res.text();
+        } catch (e) { continue; }
+      }
+      if (!text.includes('maplibregl')) continue;
+      const re = /([\w$]+)\s*=\s*new\s+(?:window\.)?maplibregl\.Map\b/g;
+      let m2;
+      while ((m2 = re.exec(text))) names.add(m2[1]);
+    }
+    const geval = window.eval;
+    for (const name of names) {
+      try {
+        const v = geval('typeof ' + name + ' === "object" ? ' + name + ' : undefined');
+        if (isMap(v)) { window.__heromap = v; return state(v); }
+      } catch (e) { /* not a global binding - next candidate */ }
+    }
+    return null;
   });
 }
 
